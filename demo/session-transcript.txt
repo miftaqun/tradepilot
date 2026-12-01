@@ -1,0 +1,97 @@
+
+================================================================
+TradePilot — a conversational AI trading agent on HSK Chain testnet
+================================================================
+Part 1 — ask the agent in plain words (chat only reads the chain)
+
+$ node src/chat.js --ask status
+[2026-12-01T00:59:21.983Z] kind=price ts=2026-12-01T00:59:21.983Z price=67.34287856762319 quotePrice=1.4774963137347596 tick=-42101 liquidity=4357594644943231824550
+Posisi 0xC4905aDB36c2EcBa11b589ff8Ce178D75D595A6b:
+- WHSK 0.037675 (≈ 2.5372 USDT)
+- USDT 0.9359 · HSK 0.0490 (gas)
+- Ekuitas 6.7713 USDT @ harga 67.34 USDT/WHSK
+- harga entry tidak tercatat di state, jadi PnL vs entry tidak bisa dihitung (saldo on-chain di atas yang benar)
+- PnL terealisasi tercatat 0.0000 USDT
+Harga WHSK/USDT 67.34 USDT (quote 1.48), 25 sampel harga tersimpan.
+Sinyal: HOLD — no crossover (downtrend: fast 72.116203 vs slow 76.134659).
+EMA cepat 72.1162 · EMA lambat 76.1347 · volatilitas 3.31%.
+Batas risiko: trade size 10% ekuitas · stop-loss 5% · posisi maks 25% ekuitas · maks 6 trade/jam · halt saat drawdown 10% · jeda min 60 detik.
+
+================================================================
+Part 2 — natural-language instruction: shrink the trade size
+================================================================
+
+$ node src/chat.js --ask set trade size 5
+[2026-12-01T00:59:25.801Z] kind=price ts=2026-12-01T00:59:25.801Z price=67.34287856762319 quotePrice=1.4774963137347596 tick=-42101 liquidity=4357594644943231824550
+[2026-12-01T00:59:26.468Z] kind=chat-risk-change param=tradeSizePct from=10 to=5 via=chat
+OK: trade size diubah 10 → 5 % of equity. Berlaku mulai siklus agen berikutnya.
+
+$ node src/chat.js --ask risk
+[2026-12-01T00:59:28.670Z] kind=price ts=2026-12-01T00:59:28.670Z price=67.34287856762319 quotePrice=1.4774963137347596 tick=-42101 liquidity=4357594644943231824550
+Batas risiko aktif: trade size 5% ekuitas · stop-loss 5% · posisi maks 25% ekuitas · maks 6 trade/jam · halt saat drawdown 10% · jeda min 60 detik. (sebagian diubah lewat chat)
+
+================================================================
+Part 3 — one autonomous agent cycle (dry-run preview: signal → risk → quote + simulation)
+================================================================
+
+$ node src/agent.js --once
+[2026-12-01T00:59:31.540Z] kind=startup mode=dry-run account=0xC4905aDB36c2EcBa11b589ff8Ce178D75D595A6b chainId=133 seededSamples=27
+[2026-12-01T00:59:32.130Z] kind=price ts=2026-12-01T00:59:32.130Z price=67.34287856762319 quotePrice=1.4774963137347596 tick=-42101 liquidity=4357594644943231824550
+[2026-12-01T00:59:32.751Z] kind=cycle price=67.34287856762319 quotePrice=1.4774963137347596 equityUsdt=6.771321645096382 positionValueUsdt=2.5371703209358265 unrealizedPnlPct=0 drawdownPct=12.943838098791039 halted=true
+[2026-12-01T00:59:32.752Z] kind=signal action=HOLD reason=no crossover (downtrend: fast 68.757197 vs slow 73.854359) emaFast=68.7571968029252 emaSlow=73.85435932553817 volatilityPct=3.3084966164503857
+[2026-12-01T00:59:32.752Z] kind=decision action=HOLD reason=no crossover (downtrend: fast 68.757197 vs slow 73.854359)
+{
+  "action": "HOLD",
+  "signal": {
+    "action": "HOLD",
+    "reason": "no crossover (downtrend: fast 68.757197 vs slow 73.854359)",
+    "emaFast": 68.7571968029252,
+    "emaSlow": 73.85435932553817,
+    "volatilityPct": 3.3084966164503857
+  }
+}
+
+================================================================
+Part 4 — executor live proof: tiny round-trip, simulated before every broadcast
+================================================================
+
+$ node scripts/demo-trade.js
+TradePilot demo trade — account 0xC4905aDB36c2EcBa11b589ff8Ce178D75D595A6b
+pool price: 67.3429 USDT per WHSK (HSKSwap V3, fee 500)
+balances before: HSK 0.048977 · WHSK 0.037675 · USDT 0.935907 · equity ≈ 6.7713 USDT
+
+--- SELL: 0.01 WHSK → USDT ---
+exact-amount approval broadcast: 0x4338f2aa870b72f6da5ace8c7095dff3950e32c3dad691915672478dad67b790
+quote (QuoterV2): 0.01 WHSK → 0.16294012404609584 USDT · min out after slippage guard: 0.16131072280563488 USDT
+eth_call simulation of the exact swap tx: OK (simulated out 0.16294012404609584 USDT) — broadcasting
+swap broadcast: 0x35322588076d2b6397fbdd4f935058bd821fd55bcab097aa99279dd2003cca1d
+explorer: https://testnet-explorer.hskchain.net/tx/0x35322588076d2b6397fbdd4f935058bd821fd55bcab097aa99279dd2003cca1d · block 36450066
+[2026-12-01T00:59:49.199Z] kind=demo_sell side=SELL amountIn=0.01 quotedOut=0.16294012404609584 swapTx=0x35322588076d2b6397fbdd4f935058bd821fd55bcab097aa99279dd2003cca1d blockNumber=36450066 explorer=https://testnet-explorer.hskchain.net/tx/0x35322588076d2b6397fbdd4f935058bd821fd55bcab097aa99279dd2003cca1d
+
+--- BUY: 0.08147 USDT → WHSK ---
+exact-amount approval broadcast: 0x4e7c7f3df8972002d09a3be69670fae50e887f84ca95d9747926eef5e35c8514
+quote (QuoterV2): 0.08147 USDT → 0.00878461151383679 WHSK · min out after slippage guard: 0.008696765398698422 WHSK
+eth_call simulation of the exact swap tx: OK (simulated out 0.00878461151383679 WHSK) — broadcasting
+swap broadcast: 0x9e5fffa39dd2ad27e2e1bb18df64de69e59b889f6633c142ed1008f958042143
+explorer: https://testnet-explorer.hskchain.net/tx/0x9e5fffa39dd2ad27e2e1bb18df64de69e59b889f6633c142ed1008f958042143 · block 36450072
+[2026-12-01T01:00:02.511Z] kind=demo_buy side=BUY amountIn=0.08147 quotedOut=0.00878461151383679 swapTx=0x9e5fffa39dd2ad27e2e1bb18df64de69e59b889f6633c142ed1008f958042143 blockNumber=36450072 explorer=https://testnet-explorer.hskchain.net/tx/0x9e5fffa39dd2ad27e2e1bb18df64de69e59b889f6633c142ed1008f958042143
+balances after : HSK 0.048394 · WHSK 0.036460 · USDT 1.017377 · equity ≈ 6.7317 USDT
+
+Demo round-trip complete — every broadcast was simulated first,
+approvals were exact-amount only, and both swaps are verifiable
+on the explorer links above.
+
+================================================================
+Part 5 — post-trade verification in plain words
+================================================================
+
+$ node src/chat.js --ask position
+[2026-12-01T01:00:05.397Z] kind=price ts=2026-12-01T01:00:05.397Z price=67.342571563661 quotePrice=1.3966411036144115 tick=-42101 liquidity=4357594644943231824550
+Posisi 0xC4905aDB36c2EcBa11b589ff8Ce178D75D595A6b:
+- WHSK 0.036460 (≈ 2.4553 USDT)
+- USDT 1.0174 · HSK 0.0484 (gas)
+- Ekuitas 6.7316 USDT @ harga 67.34 USDT/WHSK
+- harga entry tidak tercatat di state, jadi PnL vs entry tidak bisa dihitung (saldo on-chain di atas yang benar)
+- PnL terealisasi tercatat 0.0000 USDT
+
+Done. Verify any transaction at https://testnet-explorer.hskchain.net
